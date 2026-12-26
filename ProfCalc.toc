@@ -2,5 +2,5 @@
 ## Title: ProfCalc
 ## Notes: Profession calculator
 ## Version: 0.2
-## Dependencies: VendorPrice
 ProfCalc.lua
+SkillFilter.lua
