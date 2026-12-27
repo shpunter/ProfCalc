@@ -1,6 +1,5 @@
 ## Interface: 16001
 ## Title: ProfCalc
-## Notes: Profession calculator
-## Version: 0.2
-ProfCalc.lua
+## Notes: Adds red, yellow and green chance to the Filter menu of the professions window, to show only recipes with that chance of a skill-up
+## Version: 0.3
 SkillFilter.lua
