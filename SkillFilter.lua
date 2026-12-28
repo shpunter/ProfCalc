@@ -1,6 +1,8 @@
 -- The Filter menu of the professions window: only recipes with a red, yellow or green
 -- chance of a skill-up. None ticked shows them all; several ticked add up. Works
 -- together with the game's own filters, and the cross on the button resets it too.
+-- Below them "Sort by profit": one list without categories, the highest profit on top.
+-- The profit is the one Auction Magic shows; without that addon there is no such line.
 -- The game loads that window when you first open it.
 local Difficulty = Enum.TradeskillRelativeDifficulty
 local CHANCES = {
@@ -11,11 +13,16 @@ local CHANCES = {
 local MENU_PLACE = 3     -- below "Has skill up" and "Have Materials"
 
 local wanted = {}        -- difficulty -> true
+local byProfit = false   -- whether to sort by profit
 local list               -- the game's recipe list
 
 -- What we took out of the list on screen, to put it back without the game's help:
 -- line of the tree -> all the lines below it
 local filtered, whole = nil, {}
+
+local function Active()
+    return byProfit or next(wanted) ~= nil
+end
 
 local function Matches(recipeInfo)
     -- the arrows of a line are those of the highest rank you know
@@ -51,6 +58,55 @@ local function Prune(node)
     return any, unlearned
 end
 
+-- what a line's recipe brings; those without a known profit go last
+local function Profit(node)
+    local info = node:GetData().recipeInfo
+    info = Professions.GetHighestLearnedRecipe(info) or info
+    return AuctionMagic_CraftProfit(info.recipeID) or -math.huge
+end
+
+-- Puts all recipes right below the root, the highest profit first. Those not learned
+-- stay below the divider.
+local function Sort(root)
+    local lines, recipes = {}, {}
+    local function AddSorted()
+        table.sort(recipes, function(a, b)
+            if a.profit ~= b.profit then return a.profit > b.profit end
+            return a.place < b.place
+        end)
+        for _, recipe in ipairs(recipes) do lines[#lines + 1] = recipe.node end
+        recipes = {}
+    end
+    local function Collect(node)
+        for _, child in ipairs(node.nodes) do
+            local data = child:GetData()
+            if data.recipeInfo then
+                recipes[#recipes + 1] = { node = child, profit = Profit(child), place = #recipes }
+            elseif data.categoryInfo then
+                Collect(child)
+            elseif data.isDivider then
+                AddSorted()
+                lines[#lines + 1] = child
+            end
+        end
+    end
+    Collect(root)
+    AddSorted()
+    whole[root] = whole[root] or root.nodes
+    root.nodes = lines
+end
+
+-- whether the sorted list still is, at the prices of now
+local function InOrder(root)
+    local last = math.huge
+    for _, node in ipairs(root.nodes) do
+        local profit = node:GetData().recipeInfo and Profit(node) or math.huge   -- the divider
+        if profit > last and profit ~= math.huge then return false end
+        last = profit
+    end
+    return true
+end
+
 -- The list got its lines, from the game or from Refilter, and is about to draw them.
 local function Filter()
     local provider = list.ScrollBox:GetDataProvider()
@@ -59,8 +115,10 @@ local function Filter()
     end
     local changed = provider == filtered
     filtered, whole = nil, {}
-    if provider and next(wanted) then
-        Prune(provider:GetRootNode())
+    if provider and Active() then
+        local root = provider:GetRootNode()
+        if next(wanted) then Prune(root) end
+        if byProfit then Sort(root) end
         filtered, changed = provider, true
     end
     if changed then provider.linearized = nil end   -- its copy of the visible lines
@@ -77,6 +135,13 @@ local function Refilter()
     if selected.recipeID then list:SelectRecipe(selected) end
 end
 
+-- Auction Magic has new prices, or the game loaded an item. Sorting again only when the
+-- order changed also keeps this from going round: a new list makes it tell us again.
+local function FiguresChanged()
+    local provider = byProfit and list.ScrollBox:GetDataProvider()
+    if provider and provider == filtered and not InOrder(provider:GetRootNode()) then Refilter() end
+end
+
 local function AddToMenu(dropdown, root)
     if not list or dropdown ~= list.FilterDropdown then return end
     local count = 0
@@ -91,6 +156,14 @@ local function AddToMenu(dropdown, root)
                 Refilter()
             end), place + i - 1)
     end
+    if not AuctionMagic_CraftProfit then return end
+    root:Insert(MenuUtil.CreateCheckbox("Sort by profit",
+        function() return byProfit end,
+        function()
+            byProfit = not byProfit
+            Refilter()
+            list.ScrollBox:ScrollToBegin()
+        end), place + #CHANCES)
 end
 
 EventUtil.ContinueOnAddOnLoaded("Blizzard_Professions", function()
@@ -102,15 +175,17 @@ EventUtil.ContinueOnAddOnLoaded("Blizzard_Professions", function()
         return
     end
     list.ScrollBox:RegisterCallback(ScrollBoxListMixin.Event.OnDataProviderReassigned, Filter, {})
+    EventRegistry:RegisterCallback("AuctionMagic.CraftFiguresChanged", FiguresChanged, {})
     Menu.ModifyMenu("MENU_PROFESSIONS_FILTER", AddToMenu)
 
     -- the cross that resets the filters
     hooksecurefunc(list.FilterDropdown, "ValidateResetState", function(dropdown)
-        if next(wanted) then dropdown.ResetButton:Show() end
+        if Active() then dropdown.ResetButton:Show() end
     end)
     hooksecurefunc(Professions, "SetDefaultFilters", function()
-        if not next(wanted) then return end
+        if not Active() then return end
         wipe(wanted)
+        byProfit = false
         Refilter()
     end)
 end)
