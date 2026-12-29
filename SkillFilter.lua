@@ -1,7 +1,8 @@
 -- The Filter menu of the professions window: only recipes with a red, yellow or green
 -- chance of a skill-up. None ticked shows them all; several ticked add up. Works
 -- together with the game's own filters, and the cross on the button resets it too.
--- Below them "Sort by profit": one list without categories, the highest profit on top.
+-- Below them "Sort by profit", ticked from the start: one list without categories, the
+-- highest profit on top.
 -- The profit is the one Auction Magic shows; without that addon there is no such line.
 -- The game loads that window when you first open it.
 local Difficulty = Enum.TradeskillRelativeDifficulty
@@ -13,15 +14,25 @@ local CHANCES = {
 local MENU_PLACE = 3     -- below "Has skill up" and "Have Materials"
 
 local wanted = {}        -- difficulty -> true
-local byProfit = false   -- whether to sort by profit
+local byProfit = true    -- whether "Sort by profit" is ticked
 local list               -- the game's recipe list
 
 -- What we took out of the list on screen, to put it back without the game's help:
 -- line of the tree -> all the lines below it
 local filtered, whole = nil, {}
 
+-- the profit comes from Auction Magic
+local function Sorting()
+    return byProfit and AuctionMagic_CraftProfit ~= nil
+end
+
 local function Active()
-    return byProfit or next(wanted) ~= nil
+    return Sorting() or next(wanted) ~= nil
+end
+
+-- whether our lines in the menu are as they were from the start
+local function IsDefault()
+    return byProfit and next(wanted) == nil
 end
 
 local function Matches(recipeInfo)
@@ -118,7 +129,7 @@ local function Filter()
     if provider and Active() then
         local root = provider:GetRootNode()
         if next(wanted) then Prune(root) end
-        if byProfit then Sort(root) end
+        if Sorting() then Sort(root) end
         filtered, changed = provider, true
     end
     if changed then provider.linearized = nil end   -- its copy of the visible lines
@@ -138,7 +149,7 @@ end
 -- Auction Magic has new prices, or the game loaded an item. Sorting again only when the
 -- order changed also keeps this from going round: a new list makes it tell us again.
 local function FiguresChanged()
-    local provider = byProfit and list.ScrollBox:GetDataProvider()
+    local provider = Sorting() and list.ScrollBox:GetDataProvider()
     if provider and provider == filtered and not InOrder(provider:GetRootNode()) then Refilter() end
 end
 
@@ -180,12 +191,12 @@ EventUtil.ContinueOnAddOnLoaded("Blizzard_Professions", function()
 
     -- the cross that resets the filters
     hooksecurefunc(list.FilterDropdown, "ValidateResetState", function(dropdown)
-        if Active() then dropdown.ResetButton:Show() end
+        if not IsDefault() then dropdown.ResetButton:Show() end
     end)
     hooksecurefunc(Professions, "SetDefaultFilters", function()
-        if not Active() then return end
+        if IsDefault() then return end
         wipe(wanted)
-        byProfit = false
+        byProfit = true
         Refilter()
     end)
 end)
