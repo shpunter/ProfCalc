@@ -189,6 +189,16 @@ EventUtil.ContinueOnAddOnLoaded("Blizzard_Professions", function()
     EventRegistry:RegisterCallback("AuctionMagic.CraftFiguresChanged", FiguresChanged, {})
     Menu.ModifyMenu("MENU_PROFESSIONS_FILTER", AddToMenu)
 
+    -- With no recipe to show, as when none of a profession you switch to matches, the game
+    -- empties the page but still waits for the item of the recipe before, and then fails
+    -- with "attempt to index field 'currentRecipeInfo'". So stop that wait.
+    local form = page.SchematicForm
+    if form and form.Init then
+        hooksecurefunc(form, "Init", function(self, recipeInfo)
+            if not recipeInfo and self.loader then self.loader:Cancel() end
+        end)
+    end
+
     -- the cross that resets the filters
     hooksecurefunc(list.FilterDropdown, "ValidateResetState", function(dropdown)
         if not IsDefault() then dropdown.ResetButton:Show() end

@@ -1,5 +1,7 @@
 ## Interface: 16001
 ## Title: ProfCalc
-## Notes: Adds red, yellow and green chance to the Filter menu of the professions window, to show only recipes with that chance of a skill-up, and sorts them by the profit Auction Magic shows, unless you untick that
-## Version: 0.5
+## Notes: Adds red, yellow and green chance to the Filter menu of the professions window, to show only recipes with that chance of a skill-up, and sorts them by the profit Auction Magic shows, unless you untick that. Shows below the minimap how long your campfire and tanning rack still stand
+## Version: 0.6
+## SavedVariablesPerCharacter: ProfCalcCamp
 SkillFilter.lua
+CampTimers.lua
